@@ -1,0 +1,13 @@
+{
+  "required": true,
+  "package": "com.autobackup.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [],
+  "client": [
+    "GameMenuScreenMixin",
+    "SelectWorldScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
