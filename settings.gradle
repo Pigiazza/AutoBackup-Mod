@@ -1,3 +1,5 @@
+import groovy.json.JsonSlurper
+
 pluginManagement {
 	if (System.getProperty('os.name').toLowerCase().contains('windows')) {
 		// Su alcune macchine Windows il cacerts del JDK di sistema è rotto/incompleto;
@@ -21,6 +23,27 @@ rootProject.name = 'autobackup'
 // piattaforma include via srcDir e ricompila con le proprie mappature. Costa una
 // ricompilazione in più per loader, ma evita del tutto shadow/jar-in-jar e la
 // dipendenza runtime da Architectury API (che gli utenti dovrebbero installare a parte).
+//
+// I moduli si includono solo se quel loader esiste davvero per la versione richiesta:
+// NeoForge non esiste sotto 1.20.2, e Forge non ha 1.21.2/1.20.5. Includere un modulo
+// senza artefatto lo farebbe fallire in configurazione con un errore incomprensibile.
+def targetMc = settings.ext.has('mc') ? settings.ext.mc
+		: (startParameter.projectProperties['mc'] ?: null)
+
+if (targetMc == null) {
+	def props = new Properties()
+	file('gradle.properties').withInputStream { props.load(it) }
+	targetMc = props.getProperty('minecraft_version')
+}
+
+def matrix = new JsonSlurper().parse(file('versions.json'))
+def entry = matrix.find { it.mc == targetMc }
+if (entry == null) {
+	throw new GradleException("Versione Minecraft '${targetMc}' non presente in versions.json")
+}
+
 include('fabric')
-include('neoforge')
-include('forge')
+if (entry.neoforge != null) include('neoforge')
+if (entry.forge != null) include('forge')
+
+gradle.ext.autobackupTargetMc = targetMc
