@@ -1,0 +1,13 @@
+pluginManagement {
+	if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+		// Su alcune macchine Windows il cacerts del JDK di sistema è rotto/incompleto;
+		// usare lo store nativo di Windows evita errori SSL nella risoluzione dei plugin/dipendenze.
+		// Su Mac/Linux questo tipo di truststore non esiste, quindi va applicato solo su Windows.
+		System.setProperty('javax.net.ssl.trustStoreType', 'Windows-ROOT')
+	}
+
+	repositories {
+		maven { url = 'https://maven.fabricmc.net/' }
+		gradlePluginPortal()
+	}
+}
