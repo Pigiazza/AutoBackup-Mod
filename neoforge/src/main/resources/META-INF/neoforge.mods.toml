@@ -1,0 +1,26 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "autobackup"
+version = "${version}"
+displayName = "Auto Backup"
+authors = "FrelerrBOT"
+description = '''
+Esegue il backup automatico dei tuoi mondi e ti permette di gestirli da un bottone dedicato nel menu principale.
+'''
+
+[[dependencies.autobackup]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.autobackup]]
+modId = "minecraft"
+type = "required"
+versionRange = "[${minecraft_version}]"
+ordering = "NONE"
+side = "BOTH"

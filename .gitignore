@@ -25,3 +25,6 @@ run/
 
 # macOS
 *.DS_Store
+
+# output di distribuzione (jar generati)
+dist/

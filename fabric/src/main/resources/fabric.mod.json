@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "autobackup",
+  "version": "${version}",
+  "name": "Auto Backup",
+  "description": "Esegue il backup automatico dei tuoi mondi e ti permette di gestirli da un bottone dedicato nel menu principale.",
+  "authors": ["FrelerrBOT"],
+  "contact": {},
+  "license": "MIT",
+  "environment": "*",
+  "entrypoints": {
+    "main": ["com.autobackup.fabric.AutoBackupFabric"],
+    "client": ["com.autobackup.fabric.client.AutoBackupFabricClient"]
+  },
+  "depends": {
+    "fabricloader": ">=0.19.0",
+    "fabric-api": "*",
+    "minecraft": "~${minecraft_version}",
+    "java": ">=21"
+  }
+}

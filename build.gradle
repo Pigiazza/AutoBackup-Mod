@@ -1,46 +1,99 @@
 plugins {
-	id 'fabric-loom' version "${loom_version}"
-	id 'maven-publish'
+	id 'dev.architectury.loom' version "${loom_version}" apply false
 }
 
-version = project.mod_version
-group = project.maven_group
+subprojects {
+	apply plugin: 'dev.architectury.loom'
+	apply plugin: 'java'
 
-base {
-	archivesName = project.archives_base_name
-}
+	version = rootProject.mod_version
+	group = rootProject.maven_group
 
-repositories {
-}
+	base {
+		// Il jar porta il loader nel nome: autobackup-fabric-0.1.0.jar, autobackup-neoforge-...
+		archivesName = "${rootProject.archives_base_name}-${project.name}"
+	}
 
-dependencies {
-	minecraft "com.mojang:minecraft:${project.minecraft_version}"
-	mappings "net.fabricmc:yarn:${project.yarn_mappings}:v2"
-	modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_version}"
-}
+	repositories {
+		maven { url = 'https://maven.neoforged.net/releases/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
+		maven { url = 'https://maven.fabricmc.net/' }
+	}
 
-processResources {
-	inputs.property "version", project.version
-	filteringCharset "UTF-8"
-	filesMatching("fabric.mod.json") {
-		expand "version": project.version
+	dependencies {
+		minecraft "com.mojang:minecraft:${rootProject.minecraft_version}"
+		// Mojmap ovunque: e' l'unico set di mappature comune a Fabric, Forge e NeoForge,
+		// e quindi la condizione per condividere un solo sorgente fra i tre.
+		mappings loom.officialMojangMappings()
+	}
+
+	// Ogni piattaforma ricompila i sorgenti condivisi con le proprie mappature.
+	sourceSets.main.java.srcDir rootProject.file('common/src/main/java')
+	sourceSets.main.resources.srcDir rootProject.file('common/src/main/resources')
+
+	tasks.withType(JavaCompile).configureEach {
+		it.options.encoding = 'UTF-8'
+		it.options.release = 21
+	}
+
+	java {
+		sourceCompatibility = JavaVersion.VERSION_21
+		targetCompatibility = JavaVersion.VERSION_21
+	}
+
+	processResources {
+		inputs.property 'version', project.version
+		filteringCharset 'UTF-8'
+		filesMatching(['fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) {
+			expand 'version': project.version,
+					'minecraft_version': rootProject.minecraft_version
+		}
+	}
+
+	jar {
+		from(rootProject.file('LICENSE')) {
+			rename { "${it}_${rootProject.archives_base_name}" }
+		}
 	}
 }
 
-tasks.withType(JavaCompile).configureEach {
-	it.options.encoding = "UTF-8"
-	it.options.release = 21
-}
+// --- Raccolta dei jar per la distribuzione ---------------------------------
+//
+// Struttura prodotta:
+//   dist/<versione-minecraft>/FABRIC|FORGE|NEOFORGE|QUILT/<jar>
+//
+// QUILT non ha una build propria: Quilt Loader carica nativamente i mod Fabric
+// (legge lo stesso fabric.mod.json), quindi ci finisce il jar Fabric. E' quello che
+// fanno quasi tutte le mod, ed evita di dipendere da Quilted Fabric API, che e'
+// ferma a MC 1.21 con release solo alpha.
+tasks.register('collectJars') {
+	description = 'Copia i jar dei vari loader in dist/<versione>/<LOADER>/'
+	group = 'distribution'
 
-java {
-	withSourcesJar()
-	sourceCompatibility = JavaVersion.VERSION_21
-	targetCompatibility = JavaVersion.VERSION_21
-}
+	dependsOn ':fabric:build', ':neoforge:build', ':forge:build'
 
-jar {
-	from("LICENSE") {
-		rename { "${it}_${project.base.archivesName.get()}" }
+	doLast {
+		def version = rootProject.minecraft_version
+		def outRoot = rootProject.file("dist/${version}")
+
+		def copyInto = { String loader, File sourceJar ->
+			def target = new File(outRoot, loader)
+			target.mkdirs()
+			def dest = new File(target, sourceJar.name)
+			dest.bytes = sourceJar.bytes
+			logger.lifecycle("  ${loader}/${dest.name}")
+		}
+
+		logger.lifecycle("Minecraft ${version} ->")
+		['fabric': 'FABRIC', 'neoforge': 'NEOFORGE', 'forge': 'FORGE'].each { module, folder ->
+			def libs = project(":${module}").file('build/libs')
+			// Esclude i -sources/-dev: nella cartella di distribuzione va solo il jar giocabile.
+			def jars = libs.listFiles()?.findAll {
+				it.name.endsWith('.jar') && !it.name.contains('-sources') && !it.name.contains('-dev')
+			} ?: []
+			if (jars.isEmpty()) throw new GradleException("Nessun jar trovato per ${module}: build non riuscita?")
+			jars.each { copyInto(folder, it) }
+			if (module == 'fabric') jars.each { copyInto('QUILT', it) }
+		}
 	}
 }

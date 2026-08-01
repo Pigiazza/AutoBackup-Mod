@@ -8,6 +8,19 @@ pluginManagement {
 
 	repositories {
 		maven { url = 'https://maven.fabricmc.net/' }
+		maven { url = 'https://maven.architectury.dev/' }
+		maven { url = 'https://maven.neoforged.net/releases/' }
+		maven { url = 'https://maven.minecraftforge.net/' }
 		gradlePluginPortal()
 	}
 }
+
+rootProject.name = 'autobackup'
+
+// "common" non è un sottoprogetto Gradle: è una cartella di sorgenti che ogni modulo di
+// piattaforma include via srcDir e ricompila con le proprie mappature. Costa una
+// ricompilazione in più per loader, ma evita del tutto shadow/jar-in-jar e la
+// dipendenza runtime da Architectury API (che gli utenti dovrebbero installare a parte).
+include('fabric')
+include('neoforge')
+include('forge')
