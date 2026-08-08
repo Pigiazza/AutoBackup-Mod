@@ -27,11 +27,12 @@ public interface Platform {
         // Il classloader va passato esplicitamente: la variante a un argomento usa il
         // class loader del thread corrente, che sotto Knot (Fabric) o ModLauncher
         // (Forge/NeoForge) non e' detto veda i META-INF/services della mod.
-        private static final Platform INSTANCE = ServiceLoader.load(Platform.class, Platform.class.getClassLoader())
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Nessuna implementazione di Platform trovata: il modulo di piattaforma "
-                                + "non e' stato incluso nel jar, oppure manca il file META-INF/services."));
+        private static final Platform INSTANCE = find();
+        private static Platform find() {
+            java.util.Iterator<Platform> it = ServiceLoader.load(Platform.class, Platform.class.getClassLoader()).iterator();
+            if (it.hasNext()) return it.next();
+            throw new IllegalStateException("Nessuna implementazione di Platform trovata: il modulo di piattaforma non e' stato incluso nel jar, oppure manca META-INF/services.");
+        }
 
         private Holder() {
         }

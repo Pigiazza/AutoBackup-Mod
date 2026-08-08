@@ -1,3 +1,15 @@
+// Solo questo modulo: le varianti forge-event-*/forge-entry-* contengono classi
+// net.minecraftforge.*, che non esistono nel classpath di fabric/neoforge — per questo
+// la srcDir non e' aggiunta nel blocco subprojects condiviso di build.gradle, ma qui.
+// ForgeEventCompat (forge-event-*) serve solo a forge-entry-modern: forge-entry-classic
+// e' un'implementazione a se' (pattern @SubscribeEvent classico) che non lo chiama, e
+// per le versioni in quella fascia ForgeEventCompat stesso non compilerebbe (usa API
+// come getModBusGroup() che li' non esistono ancora) — va escluso, non solo ignorato.
+if (rootProject.forgeEntryVariant == 'forge-entry-modern') {
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.forgeEventVariant}/src/main/java")
+}
+sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.forgeEntryVariant}/src/main/java")
+
 dependencies {
 	forge "net.minecraftforge:forge:${rootProject.mcEntry.forge}"
 }

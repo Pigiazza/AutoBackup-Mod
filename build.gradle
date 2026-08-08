@@ -21,8 +21,136 @@ if (ext.mcEntry == null) {
 			"Disponibili: " + versionMatrix.collect { it.mc }.join(', '))
 }
 
+// --- Compatibilita' multi-versione -----------------------------------------
+//
+// Il codice in common/ e' scritto per le API piu' recenti (1.21.11). Le versioni di
+// Minecraft precedenti hanno API diverse per alcuni pezzi isolati (mai per tutto lo
+// schermo): questi pezzi sono stati estratti in piccole classi "compat" con una
+// variante per fascia, sotto versioned/<asse>-<variante>/. build.gradle sceglie quale
+// variante includere in base a targetMc. Confini determinati empiricamente compilando
+// contro ogni versione (vedi commit history / conversazione): non dedotti da mappature
+// lette a occhio, quindi affidabili, ma vanno riverificati se versions.json cambia.
+ext.MC_26 = ['26.2', '26.1.2', '26.1.1', '26.1'] as Set
+ext.ID_IDENTIFIER = (['1.21.11'] + MC_26) as Set
+// ResourceLocation.fromNamespaceAndPath esiste da 1.21 in su (compreso): sotto, solo il
+// costruttore pubblico e' disponibile. Confine verificato compilando 1.21 (ok) e 1.20.6
+// ("cannot find symbol" su fromNamespaceAndPath).
+ext.ID_RESOURCELOCATION_FACTORY = ['1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6', '1.21.5',
+									'1.21.4', '1.21.3', '1.21.2', '1.21.1', '1.21'] as Set
+ext.KEYCATEGORY_YES = (['1.21.11', '1.21.10', '1.21.9'] + MC_26) as Set
+// CompoundTag.getCompound() torna Optional<CompoundTag> da 1.21.5 in su (compreso),
+// il tag diretto (mai null per un level.dat valido) da 1.21.4 in giù. Confine verificato
+// compilando contro entrambe le versioni.
+ext.NBT_OPTIONAL = (['1.21.11', '1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6', '1.21.5'] + MC_26) as Set
+// NbtIo.readCompressed/writeCompressed prendono Path (+ NbtAccounter in lettura) da
+// 1.20.3 in su (compreso): sotto, solo File e senza NbtAccounter. Confine verificato
+// compilando 1.20.3 (ok) e 1.20.2 ("no suitable method found").
+ext.NBT_LEGACY_IO = versionMatrix.findAll { it.mc.startsWith('1.') && it.mc != '1.21.11' }
+        .collect { it.mc }.findAll { !(it in ['1.21.10','1.21.9','1.21.8','1.21.7','1.21.6','1.21.5','1.21.4','1.21.3','1.21.2','1.21.1','1.21','1.20.6','1.20.5','1.20.4','1.20.3']) } as Set
+// ScrollableLayout (usato da BackupsScreen per la lista backup scorrevole) esiste solo
+// da 1.21.6 in su: sotto questa soglia BackupsScreen intero e' un secondo file
+// (versioned/ui-classic) con GridLayoutTab + paginazione manuale al posto dello scroll
+// nativo. Confine verificato compilando contro 1.21.6 (ok) e 1.21.5 (ScrollableLayout
+// "cannot find symbol").
+ext.UI_MODERN = ['1.21.11', '1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6'] as Set
+// AbstractWidget.setRectangle esiste da 1.20.3 in su (compreso): sotto, solo i setter
+// singoli (setX/setY/setWidth/setHeight). Confine verificato compilando 1.20.3 (ok) e
+// 1.20.2 ("cannot find symbol" su setRectangle).
+ext.RECTANGLE_MODERN = (['1.21.11', '1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6', '1.21.5',
+						'1.21.4', '1.21.3', '1.21.2', '1.21.1', '1.21', '1.20.6', '1.20.5', '1.20.4', '1.20.3'] as Set
+						+ MC_26) as Set
+// Solo per il modulo forge: da Forge 59.x (1.21.9) in su, RegisterKeyMappingsEvent ha
+// un campo statico BUS diretto (prima serviva passare il BusGroup del mod a
+// getBus(...)) e TickEvent.ServerTickEvent.Post e' un record con accessor server()
+// invece del vecchio getter getServer(). Confine verificato compilando 1.21.9 (ok) e
+// 1.21.8 ("cannot find symbol" su entrambi), ispezionando i sorgenti Forge reali.
+ext.FORGE_EVENT_MODERN = (['1.21.11', '1.21.10', '1.21.9'] + MC_26) as Set
+// Solo per il modulo forge: sotto Forge 56.x (1.21.5 e precedenti) NESSUN evento ha
+// il campo BUS (TickEvent/ServerStoppingEvent/ScreenEvent/RegisterKeyMappingsEvent
+// estendono ancora la vecchia Event): serve il pattern classico @SubscribeEvent +
+// MinecraftForge.EVENT_BUS.register(this), non isolabile in un compat piccolo perche'
+// tocca contemporaneamente tutti gli eventi registrati nei due file entrypoint.
+// Confine verificato compilando 1.21.6 (ok col pattern BUS) e 1.21.5 ("cannot find
+// symbol" su BUS ovunque), ispezionando i sorgenti Forge reali.
+ext.FORGE_ENTRY_MODERN = (['1.21.11', '1.21.10', '1.21.9', '1.21.8', '1.21.7', '1.21.6'] + MC_26) as Set
+// Sotto Forge 49.x (1.20.2 e precedenti), TickEvent.ServerTickEvent/ClientTickEvent
+// non hanno ancora le nested class Pre/Post: un solo evento per fase, va distinto col
+// campo "phase". Confine verificato compilando 1.20.4 (ok con Pre/Post) e 1.20.2
+// ("cannot find symbol" su Post), ispezionando i sorgenti Forge reali.
+ext.FORGE_ENTRY_CLASSIC = ['1.21.5', '1.21.4', '1.21.3', '1.21.2', '1.21.1', '1.21',
+							'1.20.6', '1.20.5', '1.20.4'] as Set
+// Solo per il modulo neoforge: FMLEnvironment.getDist() (metodo) esiste solo da
+// NeoForge 21.9+ (1.21.9, confermato); sotto (1.21.8 in giu', confermato fino a
+// 1.20.4) e' ancora il campo pubblico diretto "dist".
+ext.NEOFORGE_ENV_MODERN = (['1.21.11', '1.21.10', '1.21.9'] + MC_26) as Set
+// ServerTickEvent/ClientTickEvent sono nested class Pre/Post sotto event.tick (server) e
+// client.event (client) da 1.20.5 in su (confermato fino a 1.21.11); sotto (1.20.4,
+// 1.20.3, 1.20.2 confermati) sono un'unica classe con campo "phase", nel package event
+// diretto.
+ext.NEOFORGE_TICK_LEGACY = ['1.20.4', '1.20.3', '1.20.2'] as Set
+
+ext.idVariant = ID_IDENTIFIER.contains(targetMc) ? 'id-identifier'
+		: ID_RESOURCELOCATION_FACTORY.contains(targetMc) ? 'id-resourcelocation' : 'id-resourcelocation-legacy'
+ext.keyCategoryVariant = KEYCATEGORY_YES.contains(targetMc) ? 'keycategory-yes' : 'keycategory-no'
+ext.rectangleVariant = RECTANGLE_MODERN.contains(targetMc) ? 'rectangle-modern' : 'rectangle-legacy'
+ext.forgeEventVariant = FORGE_EVENT_MODERN.contains(targetMc) ? 'forge-event-modern' : 'forge-event-classic'
+ext.forgeEntryVariant = FORGE_ENTRY_MODERN.contains(targetMc) ? 'forge-entry-modern'
+		: FORGE_ENTRY_CLASSIC.contains(targetMc) ? 'forge-entry-classic' : 'forge-entry-ancient'
+if (targetMc.startsWith('1.18')) ext.forgeEntryVariant = 'forge-entry-1_18'
+if (targetMc.startsWith('1.17')) ext.forgeEntryVariant = 'forge-entry-1_17'
+if (targetMc.startsWith('1.16') || targetMc.startsWith('1.15')) ext.forgeEntryVariant = 'forge-entry-1_16'
+if (targetMc.startsWith('1.14')) ext.forgeEntryVariant = 'forge-entry-1_14'
+ext.neoforgeEnvVariant = NEOFORGE_ENV_MODERN.contains(targetMc) ? 'neoforge-env-modern' : 'neoforge-env-legacy'
+ext.neoforgeTickVariant = NEOFORGE_TICK_LEGACY.contains(targetMc) ? 'neoforge-tick-legacy' : 'neoforge-tick-modern'
+ext.nbtVariant = NBT_OPTIONAL.contains(targetMc) ? 'nbt-optional'
+		: NBT_LEGACY_IO.contains(targetMc) ? 'nbt-legacy' : 'nbt-direct'
+ext.uiVariant = targetMc == '26.2' ? 'ui-26_2' : MC_26.contains(targetMc) ? 'ui-26'
+        : targetMc in ['1.20.1', '1.20'] ? 'ui-1_20' : targetMc == '1.19.4' ? 'ui-1_19'
+        : (targetMc.startsWith('1.16') || targetMc.startsWith('1.15')) ? 'ui-1_16'
+        : (targetMc.startsWith('1.19') || targetMc.startsWith('1.18') || targetMc.startsWith('1.17')) ? 'ui-pre-tabs'
+        : UI_MODERN.contains(targetMc) ? 'ui-modern' : 'ui-classic'
+ext.screensVariant = MC_26.contains(targetMc) ? 'screens-26'
+        : targetMc in ['1.20.1', '1.20'] ? 'screens-1_20' : targetMc.startsWith('1.19') ? 'screens-1_19'
+        : 'screens-legacy'
+ext.fabricClientVariant = MC_26.contains(targetMc) ? 'fabric-client-26' : 'fabric-client-legacy'
+if (targetMc in ['1.16.1','1.16'] || targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.fabricClientVariant = 'fabric-client-ancient'
+ext.fabricEntryVariant = (targetMc == '1.16' || targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ? 'fabric-entry-v0' : 'fabric-entry-v1'
+ext.screenAccessVariant = targetMc == '26.2' ? 'screen-access-26_2' : 'screen-access-legacy'
+ext.iconButtonVariant = (targetMc in ['1.20.1', '1.20']) ? 'icon-button-legacy'
+        : targetMc == '1.19.4' ? 'icon-button-pose' : targetMc == '1.19.3' ? 'icon-button-pose-old'
+        : (targetMc.startsWith('1.16') || targetMc.startsWith('1.15')) ? 'icon-button-pose-1_16'
+        : (targetMc.startsWith('1.19') || targetMc.startsWith('1.18') || targetMc.startsWith('1.17')) ? 'icon-button-pose-ancient'
+        : 'icon-button-modern'
+ext.ANCIENT_WIDGETS = versionMatrix.findAll { it.mc.startsWith('1.19') || it.mc.startsWith('1.18') || it.mc.startsWith('1.17') || it.mc.startsWith('1.16') || it.mc.startsWith('1.15') }.collect { it.mc } as Set
+ANCIENT_WIDGETS.remove('1.19.4'); ANCIENT_WIDGETS.remove('1.19.3')
+ext.legacyButtonsVariant = ANCIENT_WIDGETS.contains(targetMc) ? 'buttons-ancient' : 'buttons-builder'
+ext.widgetGeometryVariant = ANCIENT_WIDGETS.contains(targetMc) ? 'widget-geometry-fields' : 'widget-geometry-getters'
+ext.textsVariant = (targetMc.startsWith('1.18') || targetMc.startsWith('1.17') || targetMc.startsWith('1.16') || targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ? 'texts-ancient' : 'texts-modern'
+ext.serverSaveVariant = (targetMc.startsWith('1.17') || targetMc.startsWith('1.16') || targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ? 'server-save-ancient' : 'server-save-modern'
+ext.worldNameVariant = (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ? 'world-name-ancient' : 'world-name-modern'
+ext.sliderVariant = (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ? 'slider-string' : 'slider-component'
+if (ANCIENT_WIDGETS.contains(targetMc)) ext.screensVariant = 'screens-1_19_2'
+if (ANCIENT_WIDGETS.contains(targetMc)) ext.rectangleVariant = 'rectangle-ancient'
+if (targetMc.startsWith('1.16') || targetMc.startsWith('1.15')) ext.screensVariant = 'screens-1_16'
+if (targetMc in ['1.16.1','1.16']) ext.screensVariant = 'screens-1_16_1'
+if (targetMc in ['1.16.1','1.16']) ext.nbtVariant = 'nbt-streams'
+if (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.nbtVariant = 'nbt-streams'
+if (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.uiVariant = 'ui-1_15'
+if (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.screensVariant = 'screens-1_15'
+if (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.iconButtonVariant = 'icon-button-1_15'
+if (targetMc.startsWith('1.15') || targetMc.startsWith('1.14')) ext.legacyButtonsVariant = 'buttons-string'
+if (targetMc.startsWith('1.14')) ext.rectangleVariant = 'rectangle-ancient'
+if (targetMc.startsWith('1.14')) ext.widgetGeometryVariant = 'widget-geometry-fields'
+
+logger.lifecycle("Compat multi-versione per MC ${targetMc}: id=${idVariant}, keyCategory=${keyCategoryVariant}, nbt=${nbtVariant}, ui=${uiVariant}, rectangle=${rectangleVariant}, forgeEvent=${forgeEventVariant}, forgeEntry=${forgeEntryVariant}")
+
 subprojects {
-	apply plugin: 'dev.architectury.loom'
+	// Minecraft 26.x non e' piu' offuscato: Architectury Loom espone un plugin
+	// dedicato che evita del tutto la pipeline di mapping/remap. Il plugin storico
+	// resta necessario per 1.x, i cui jar sono ancora offuscati.
+	apply plugin: rootProject.targetMc.startsWith('1.')
+			? 'dev.architectury.loom-remap'
+			: 'dev.architectury.loom-no-remap'
 	apply plugin: 'java'
 
 	version = rootProject.mod_version
@@ -34,10 +162,16 @@ subprojects {
 	}
 
 	repositories {
+		flatDir { dirs rootProject.file('local-libs') }
 		maven { url = 'https://maven.neoforged.net/releases/' }
 		maven { url = 'https://maven.minecraftforge.net/' }
 		maven { url = 'https://maven.fabricmc.net/' }
 	}
+
+	// Forge 49.0.2 dichiara bootstrap 2.0.0, ma Loom ne richiede la variante
+	// bootstrap-dev che non fu mai pubblicata in quella versione. La prima variante
+	// dev pubblicata (2.1.3) mantiene la stessa API bootstrap 2.x ed e' quella usata
+	// esclusivamente per preparare il classpath di sviluppo/remap della 1.20.3.
 
 	// Tutti i loader condividono la run/ alla radice del progetto, invece di crearsene
 	// una dentro il proprio modulo: cosi' i mondi di prova e i backup restano gli stessi
@@ -52,12 +186,39 @@ subprojects {
 		minecraft "com.mojang:minecraft:${rootProject.targetMc}"
 		// Mojmap ovunque: e' l'unico set di mappature comune a Fabric, Forge e NeoForge,
 		// e quindi la condizione per condividere un solo sorgente fra i tre.
-		mappings loom.officialMojangMappings()
+		// Dalla 26.1 Minecraft e' distribuito gia' deoffuscato e Mojang non pubblica piu'
+		// il file client_mappings/server_mappings nel version manifest. In quella fascia
+		// Loom deve quindi usare direttamente i nomi presenti nel jar, senza chiedere un
+		// artefatto di mapping che non esiste (26.2 fallirebbe gia' in configurazione).
+		if (rootProject.targetMc.startsWith('1.')) {
+			if (rootProject.targetMc in ['1.16.1', '1.14.3', '1.14.2', '1.14.1', '1.14']) {
+				mappings files(rootProject.file("mappings/${rootProject.targetMc}-mojmap.jar"))
+			} else {
+				mappings loom.officialMojangMappings()
+			}
+		}
 	}
 
 	// Ogni piattaforma ricompila i sorgenti condivisi con le proprie mappature.
 	sourceSets.main.java.srcDir rootProject.file('common/src/main/java')
 	sourceSets.main.resources.srcDir rootProject.file('common/src/main/resources')
+
+	// Pezzi version-specific: solo la cartella giusta per fascia viene aggiunta, le
+	// altre restano fuori dalla compilazione (niente classi duplicate/in conflitto).
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.idVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.keyCategoryVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.nbtVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.uiVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.screensVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.screenAccessVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.rectangleVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.iconButtonVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.legacyButtonsVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.widgetGeometryVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.textsVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.serverSaveVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.worldNameVariant}/src/main/java")
+	sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.sliderVariant}/src/main/java")
 
 	// La release Java segue la versione di Minecraft: compilare 1.20.1 con release 21
 	// produrrebbe class file che quel client non riesce a caricare.
@@ -75,10 +236,18 @@ subprojects {
 	processResources {
 		inputs.property 'version', project.version
 		inputs.property 'mc', rootProject.targetMc
+		inputs.property 'java', rootProject.mcEntry.java
+		inputs.property 'fabricLoader', rootProject.mcEntry.loader ?: rootProject.loader_version
 		filteringCharset 'UTF-8'
 		filesMatching(['fabric.mod.json', 'META-INF/mods.toml', 'META-INF/neoforge.mods.toml']) {
 			expand 'version': project.version,
-					'minecraft_version': rootProject.targetMc
+					'minecraft_version': rootProject.targetMc,
+					'java_version': rootProject.mcEntry.java,
+					'loader_version': rootProject.mcEntry.loader ?: rootProject.loader_version
+		}
+		filesMatching('fabric.mod.json') {
+			filter { String line -> rootProject.fabricClientVariant == 'fabric-client-ancient'
+					? line.replace('"mixins": [],', '"mixins": ["autobackup.fabric.ancient.mixins.json"],') : line }
 		}
 	}
 

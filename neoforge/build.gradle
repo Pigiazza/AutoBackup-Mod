@@ -1,3 +1,8 @@
+// Solo questo modulo: contiene classi net.neoforged.*, che non esistono nel classpath
+// di fabric/forge — per questo la srcDir non e' nel blocco subprojects condiviso.
+sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.neoforgeEnvVariant}/src/main/java")
+sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.neoforgeTickVariant}/src/main/java")
+
 dependencies {
 	neoForge "net.neoforged:neoforge:${rootProject.mcEntry.neoforge}"
 }

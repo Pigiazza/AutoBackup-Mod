@@ -13,14 +13,14 @@ Esegue il backup automatico dei tuoi mondi e ti permette di gestirli da un botto
 
 [[dependencies.autobackup]]
 modId = "forge"
-type = "required"
+mandatory = true
 versionRange = "[1,)"
 ordering = "NONE"
 side = "BOTH"
 
 [[dependencies.autobackup]]
 modId = "minecraft"
-type = "required"
+mandatory = true
 versionRange = "[${minecraft_version}]"
 ordering = "NONE"
 side = "BOTH"

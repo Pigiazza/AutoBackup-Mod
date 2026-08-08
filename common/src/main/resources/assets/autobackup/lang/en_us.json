@@ -1,5 +1,5 @@
 {
-  "autobackup.title.button": "Backups",
+  "autobackup.title.button": "Backup",
   "autobackup.backups.title": "World Backups",
   "autobackup.backups.empty": "No backups for this world yet.",
   "autobackup.backups.working": "Working...",
@@ -10,7 +10,7 @@
   "autobackup.backups.rename": "Rename",
   "autobackup.backups.favorite": "Add to Favorites",
   "autobackup.backups.unfavorite": "Remove from Favorites (favorites can't be deleted)",
-  "autobackup.backups.delete": "Delete Backup",
+  "autobackup.backups.delete": "Delete",
   "autobackup.backups.delete_confirm.title": "Delete Backup",
   "autobackup.backups.delete_confirm.message": "Delete backup #%s of \"%s\"? This cannot be undone.",
   "autobackup.backups.create": "Create Backup Now",
@@ -21,9 +21,11 @@
   "autobackup.settings.interval": "Interval",
   "autobackup.settings.minutes": "%s min",
   "autobackup.settings.max_backups": "Backups to Keep",
-  "autobackup.settings.show_toast": "New Backup Notification",
   "autobackup.settings.on_exit": "Backup on World Exit",
+  "autobackup.settings.keep_manual": "Keep Backups You Created",
+  "autobackup.settings.favorites_note": "Backups marked as important with the star are never deleted, neither automatically nor by hand: to delete one, remove its star first.",
+  "autobackup.settings.infinite": "Unlimited",
+  "autobackup.settings.custom_number": "Set a custom number",
   "autobackup.settings.reset": "Reset to Defaults",
-  "autobackup.notification.created": "Backup #%s has been created successfully!",
   "key.autobackup.open_backups": "Open Backups"
 }

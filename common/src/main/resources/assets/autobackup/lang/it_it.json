@@ -10,7 +10,7 @@
   "autobackup.backups.rename": "Rinomina",
   "autobackup.backups.favorite": "Aggiungi ai preferiti",
   "autobackup.backups.unfavorite": "Rimuovi dai preferiti (i preferiti non si eliminano)",
-  "autobackup.backups.delete": "Elimina backup",
+  "autobackup.backups.delete": "Elimina",
   "autobackup.backups.delete_confirm.title": "Elimina backup",
   "autobackup.backups.delete_confirm.message": "Vuoi eliminare il backup #%s di \"%s\"? L'operazione non è reversibile.",
   "autobackup.backups.create": "Crea backup ora",
@@ -21,9 +21,11 @@
   "autobackup.settings.interval": "Intervallo",
   "autobackup.settings.minutes": "%s min",
   "autobackup.settings.max_backups": "Backup massimi da conservare",
-  "autobackup.settings.show_toast": "Notifica nuovo backup",
   "autobackup.settings.on_exit": "Backup all'uscita dal mondo",
+  "autobackup.settings.keep_manual": "Conserva i backup creati da te",
+  "autobackup.settings.favorites_note": "I backup contrassegnati come importanti con la stella non vengono mai eliminati, né automaticamente né a mano: per eliminarne uno devi prima togliergli la stella.",
+  "autobackup.settings.infinite": "Illimitati",
+  "autobackup.settings.custom_number": "Imposta un numero personalizzato",
   "autobackup.settings.reset": "Ripristina impostazioni predefinite",
-  "autobackup.notification.created": "Backup #%s creato con successo!",
   "key.autobackup.open_backups": "Apri Backup"
 }

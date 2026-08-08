@@ -3,35 +3,57 @@ package com.autobackup.backup;
 import com.autobackup.platform.Platform;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 /**
  * Motore di backup reale: crea/elenca/ripristina/elimina backup dei mondi come file zip
- * sotto {@code <gameDir>/backups/<mondo>/backup_<numero>_<timestamp>[_fav].zip}.
- * Lo stato "preferito" è codificato nel nome del file stesso (suffisso {@code _fav}),
- * così non serve un file di metadati separato da tenere sincronizzato.
+ * sotto {@code <gameDir>/backups/<mondo>/backup_<numero>_<timestamp>[_man][_fav].zip}.
+ *
+ * <p>Sia lo stato "preferito" ({@code _fav}) sia l'origine manuale ({@code _man}) sono
+ * codificati nel nome del file, così non serve un file di metadati separato da tenere
+ * sincronizzato. I file vecchi senza suffissi restano leggibili: vengono letti come
+ * backup automatici e non preferiti.
  */
 public final class BackupManager {
     private static final DateTimeFormatter FILE_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
-    private static final Pattern FILE_PATTERN = Pattern.compile("backup_(\\d+)_(\\d{14})(_fav)?\\.zip");
+    private static final Pattern FILE_PATTERN = Pattern.compile("backup_(\\d+)_(\\d{14})(_man)?(_fav)?\\.zip");
 
     private BackupManager() {
     }
 
-    public record BackupInfo(String worldName, int number, LocalDateTime createdAt, boolean favorite, Path zipFile) {
+    /**
+     * @param manual creato dal giocatore col bottone "+" invece che dallo scheduler.
+     *               Può essere escluso dalla pulizia automatica, vedi
+     *               {@link #enforceMaxBackups(String, int, boolean)}.
+     */
+    public static final class BackupInfo {
+        private final String worldName; private final int number; private final LocalDateTime createdAt;
+        private final boolean manual; private final boolean favorite; private final Path zipFile;
+        public BackupInfo(String worldName,int number,LocalDateTime createdAt,boolean manual,boolean favorite,Path zipFile){this.worldName=worldName;this.number=number;this.createdAt=createdAt;this.manual=manual;this.favorite=favorite;this.zipFile=zipFile;}
+        public String worldName(){return worldName;} public int number(){return number;}
+        public LocalDateTime createdAt(){return createdAt;} public boolean manual(){return manual;}
+        public boolean favorite(){return favorite;} public Path zipFile(){return zipFile;}
+    }
+
+    private static String fileName(int number, LocalDateTime createdAt, boolean manual, boolean favorite) {
+        return "backup_" + number + "_" + createdAt.format(FILE_TIME)
+                + (manual ? "_man" : "") + (favorite ? "_fav" : "") + ".zip";
     }
 
     public static Path savesDir() {
@@ -48,29 +70,29 @@ public final class BackupManager {
 
     public static List<String> listWorlds() {
         Path savesDir = savesDir();
-        if (!Files.isDirectory(savesDir)) return List.of();
+        if (!Files.isDirectory(savesDir)) return Collections.emptyList();
         try (Stream<Path> stream = Files.list(savesDir)) {
             return stream.filter(Files::isDirectory)
                     .map(p -> p.getFileName().toString())
                     .sorted()
-                    .toList();
+                    .collect(Collectors.toList());
         } catch (IOException e) {
-            return List.of();
+            return Collections.emptyList();
         }
     }
 
     /** Preferiti prima, poi per numero decrescente (più recenti in cima) all'interno di ciascun gruppo. */
     public static List<BackupInfo> listBackups(String worldName) {
         Path dir = worldBackupsDir(worldName);
-        if (!Files.isDirectory(dir)) return List.of();
+        if (!Files.isDirectory(dir)) return Collections.emptyList();
         try (Stream<Path> stream = Files.list(dir)) {
             return stream.map(p -> parse(worldName, p))
                     .filter(Objects::nonNull)
                     .sorted(Comparator.comparing(BackupInfo::favorite).reversed()
                             .thenComparing(Comparator.comparingInt(BackupInfo::number).reversed()))
-                    .toList();
+                    .collect(Collectors.toList());
         } catch (IOException e) {
-            return List.of();
+            return Collections.emptyList();
         }
     }
 
@@ -79,8 +101,9 @@ public final class BackupManager {
         if (!m.matches()) return null;
         int number = Integer.parseInt(m.group(1));
         LocalDateTime time = LocalDateTime.parse(m.group(2), FILE_TIME);
-        boolean favorite = m.group(3) != null;
-        return new BackupInfo(worldName, number, time, favorite, path);
+        boolean manual = m.group(3) != null;
+        boolean favorite = m.group(4) != null;
+        return new BackupInfo(worldName, number, time, manual, favorite, path);
     }
 
     public static int nextNumber(String worldName) {
@@ -115,8 +138,13 @@ public final class BackupManager {
         return String.format("%.2f GB", totalBytes / (1024.0 * 1024 * 1024));
     }
 
-    /** Crea un nuovo backup zippando la cartella del mondo così com'è ora. Operazione bloccante: da chiamare fuori dal render thread per mondi grandi. */
-    public static BackupInfo createBackup(String worldName) throws IOException {
+    /**
+     * Crea un nuovo backup zippando la cartella del mondo così com'è ora. Operazione
+     * bloccante: da chiamare fuori dal render thread per mondi grandi.
+     *
+     * @param manual true se lo ha chiesto il giocatore, false se viene dallo scheduler
+     */
+    public static BackupInfo createBackup(String worldName, boolean manual) throws IOException {
         Path source = savesDir().resolve(worldName);
         if (!Files.isDirectory(source)) {
             throw new IOException("Mondo non trovato: " + worldName);
@@ -125,14 +153,14 @@ public final class BackupManager {
         LocalDateTime now = LocalDateTime.now();
         Path dir = worldBackupsDir(worldName);
         Files.createDirectories(dir);
-        Path zipFile = dir.resolve("backup_" + number + "_" + now.format(FILE_TIME) + ".zip");
+        Path zipFile = dir.resolve(fileName(number, now, manual, false));
         try {
             zipDirectory(source, zipFile);
         } catch (IOException e) {
             Files.deleteIfExists(zipFile);
             throw e;
         }
-        return new BackupInfo(worldName, number, now, false, zipFile);
+        return new BackupInfo(worldName, number, now, manual, false, zipFile);
     }
 
     /** I backup preferiti non si eliminano: va prima tolto il preferito. */
@@ -145,16 +173,26 @@ public final class BackupManager {
 
     public static BackupInfo setFavorite(BackupInfo backup, boolean favorite) throws IOException {
         if (backup.favorite() == favorite) return backup;
-        String newFileName = "backup_" + backup.number() + "_" + backup.createdAt().format(FILE_TIME)
-                + (favorite ? "_fav" : "") + ".zip";
-        Path newPath = backup.zipFile().resolveSibling(newFileName);
+        Path newPath = backup.zipFile().resolveSibling(
+                fileName(backup.number(), backup.createdAt(), backup.manual(), favorite));
         Files.move(backup.zipFile(), newPath, StandardCopyOption.REPLACE_EXISTING);
-        return new BackupInfo(backup.worldName(), backup.number(), backup.createdAt(), favorite, newPath);
+        return new BackupInfo(backup.worldName(), backup.number(), backup.createdAt(),
+                backup.manual(), favorite, newPath);
     }
 
-    /** Elimina i backup non preferiti più vecchi oltre il limite indicato. I preferiti non contano nel limite e non vengono mai toccati. */
-    public static void enforceMaxBackups(String worldName, int max) {
-        List<BackupInfo> backups = listBackups(worldName).stream().filter(b -> !b.favorite()).toList();
+    /**
+     * Elimina i backup più vecchi oltre il limite indicato.
+     *
+     * <p>I preferiti non contano nel limite e non vengono mai toccati. Se
+     * {@code keepManual} è true valgono le stesse regole per i backup creati a mano
+     * dal giocatore: l'idea è che un backup chiesto esplicitamente non debba sparire
+     * da solo perché lo scheduler nel frattempo ne ha prodotti altri.
+     */
+    public static void enforceMaxBackups(String worldName, int max, boolean keepManual) {
+        List<BackupInfo> backups = listBackups(worldName).stream()
+                .filter(b -> !b.favorite())
+                .filter(b -> !(keepManual && b.manual()))
+                .collect(Collectors.toList());
         if (max <= 0 || backups.size() <= max) return;
         for (BackupInfo old : backups.subList(max, backups.size())) {
             try {
@@ -165,15 +203,40 @@ public final class BackupManager {
         }
     }
 
-    /** Ripristina un backup come nuovo mondo separato "<mondo> backup <numero>", senza toccare l'originale. */
+    /**
+     * Ripristina un backup come nuovo mondo separato, senza toccare l'originale: cartella
+     * e nome visualizzato sono entrambi "<mondo> BACKUP (#<numero>)", e l'icona diventa
+     * quella della mod invece di quella (se presente) del mondo originale.
+     */
     public static Path restoreAsNewWorld(BackupInfo backup) throws IOException {
-        Path target = savesDir().resolve(backup.worldName() + " backup " + backup.number());
+        String newName = backup.worldName() + " BACKUP (#" + backup.number() + ")";
+        Path target = savesDir().resolve(newName);
         if (Files.exists(target)) {
             throw new IOException("Esiste già una cartella \"" + target.getFileName() + "\"");
         }
         Files.createDirectories(target);
         unzip(backup.zipFile(), target);
+        // Sovrascrive Data.LevelName in level.dat: e' quello che Minecraft mostra in
+        // "Seleziona mondo". Delegato a LevelDatCompat perche' la firma di
+        // CompoundTag.getCompound() cambia da una fascia di versioni all'altra.
+        LevelDatCompat.rename(target, newName);
+        copyModIcon(target);
         return target;
+    }
+
+    /**
+     * Sostituisce l'icona del mondo (icon.png) con quella della mod, cosi' un mondo
+     * ripristinato si riconosce subito in "Seleziona mondo". Non blocca il ripristino se
+     * fallisce: il mondo resta comunque utilizzabile, solo senza l'icona personalizzata.
+     */
+    private static void copyModIcon(Path worldDir) {
+        try (InputStream in = BackupManager.class.getResourceAsStream("/autobackup_data/world_icon.png")) {
+            if (in != null) {
+                Files.copy(in, worldDir.resolve("icon.png"), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            // icona non copiata: ignorato, non e' essenziale al ripristino
+        }
     }
 
     /**

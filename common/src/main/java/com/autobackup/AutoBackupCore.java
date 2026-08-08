@@ -3,8 +3,8 @@ package com.autobackup;
 import com.autobackup.backup.BackupManager;
 import com.autobackup.config.BackupSettings;
 import net.minecraft.server.MinecraftServer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import org.apache.logging.log4j.Logger;
+import org.apache.logging.log4j.LogManager;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -19,31 +19,14 @@ import java.util.Map;
  */
 public final class AutoBackupCore {
     public static final String MOD_ID = "autobackup";
-    public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+    public static final Logger LOGGER = LogManager.getLogger(MOD_ID);
 
     /** Ogni quanti tick controllare se è ora di fare un backup automatico (10 secondi). */
     private static final int CHECK_INTERVAL_TICKS = 200;
 
     private static final Map<String, Long> LAST_BACKUP_MILLIS = new HashMap<>();
 
-    /** Impostato dal modulo client; sul server dedicato resta null e non si notifica nulla. */
-    private static volatile BackupNotifier notifier;
-
     private AutoBackupCore() {
-    }
-
-    /** Callback per la notifica a schermo, iniettata dal lato client per non far dipendere il core dalla UI. */
-    public interface BackupNotifier {
-        void backupCreated(String worldName, int number);
-    }
-
-    public static void setNotifier(BackupNotifier value) {
-        notifier = value;
-    }
-
-    private static void notifyCreated(String worldName, int number) {
-        BackupNotifier current = notifier;
-        if (current != null) current.backupCreated(worldName, number);
     }
 
     public static void onServerTick(MinecraftServer server) {
@@ -52,20 +35,19 @@ public final class AutoBackupCore {
         BackupSettings settings = BackupSettings.get();
         if (!settings.autoBackupEnabled) return;
 
-        String worldName = server.getWorldData().getLevelName();
+        String worldName = WorldNameCompat.get(server);
         long now = System.currentTimeMillis();
         long last = LAST_BACKUP_MILLIS.computeIfAbsent(worldName, w -> now);
         long intervalMillis = settings.intervalMinutes * 60_000L;
         if (now - last < intervalMillis) return;
         LAST_BACKUP_MILLIS.put(worldName, now);
 
-        server.saveEverything(true, true, true);
+        ServerSaveCompat.save(server);
         Thread worker = new Thread(() -> {
             try {
-                BackupManager.BackupInfo info = BackupManager.createBackup(worldName);
-                BackupManager.enforceMaxBackups(worldName, settings.maxBackups);
+                BackupManager.BackupInfo info = BackupManager.createBackup(worldName, false);
+                BackupManager.enforceMaxBackups(worldName, settings.maxBackups, settings.keepManualBackups);
                 LOGGER.info("Backup automatico creato per \"{}\" (#{})", worldName, info.number());
-                notifyCreated(worldName, info.number());
             } catch (Exception e) {
                 LOGGER.warn("Backup automatico fallito per \"{}\"", worldName, e);
             }
@@ -83,11 +65,11 @@ public final class AutoBackupCore {
         BackupSettings settings = BackupSettings.get();
         if (!settings.autoBackupEnabled || !settings.backupOnWorldExit) return;
 
-        String worldName = server.getWorldData().getLevelName();
+        String worldName = WorldNameCompat.get(server);
         try {
-            server.saveEverything(true, true, true);
-            BackupManager.BackupInfo info = BackupManager.createBackup(worldName);
-            BackupManager.enforceMaxBackups(worldName, settings.maxBackups);
+            ServerSaveCompat.save(server);
+            BackupManager.BackupInfo info = BackupManager.createBackup(worldName, false);
+            BackupManager.enforceMaxBackups(worldName, settings.maxBackups, settings.keepManualBackups);
             LAST_BACKUP_MILLIS.put(worldName, System.currentTimeMillis());
             LOGGER.info("Backup di uscita creato per \"{}\" (#{})", worldName, info.number());
         } catch (Exception e) {

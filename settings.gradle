@@ -42,8 +42,17 @@ if (entry == null) {
 	throw new GradleException("Versione Minecraft '${targetMc}' non presente in versions.json")
 }
 
-include('fabric')
-if (entry.neoforge != null) include('neoforge')
-if (entry.forge != null) include('forge')
+// -Ploaders=fabric[,forge,neoforge] limita quali moduli vengono inclusi: utile per non
+// far scaricare/configurare Forge e NeoForge (interi toolchain SRG/userdev, pesanti)
+// quando serve buildare solo Fabric per tante versioni MC di fila. Senza la proprietà,
+// comportamento invariato: si includono tutti i loader disponibili per quella versione.
+def requestedLoaders = startParameter.projectProperties['loaders']
+def loaders = requestedLoaders != null
+		? requestedLoaders.split(',').collect { it.trim() }.findAll { it }
+		: ['fabric', 'neoforge', 'forge']
+
+if (loaders.contains('fabric')) include('fabric')
+if (loaders.contains('neoforge') && entry.neoforge != null) include('neoforge')
+if (loaders.contains('forge') && entry.forge != null) include('forge')
 
 gradle.ext.autobackupTargetMc = targetMc

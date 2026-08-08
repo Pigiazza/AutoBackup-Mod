@@ -1,4 +1,15 @@
 dependencies {
-	modImplementation "net.fabricmc:fabric-loader:${rootProject.loader_version}"
-	modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.mcEntry.fabric_api}"
+	def selectedLoader = rootProject.mcEntry.loader ?: rootProject.loader_version
+	if (rootProject.targetMc.startsWith('1.')) {
+		modImplementation "net.fabricmc:fabric-loader:${selectedLoader}"
+		modImplementation "net.fabricmc.fabric-api:fabric-api:${rootProject.mcEntry.fabric_api}"
+	} else {
+		// Il plugin Loom no-remap usa le configurazioni Java standard: non esegue
+		// trasformazioni sugli artefatti mod perche' anche Minecraft e' gia' named.
+		implementation "net.fabricmc:fabric-loader:${selectedLoader}"
+		implementation "net.fabricmc.fabric-api:fabric-api:${rootProject.mcEntry.fabric_api}"
+	}
 }
+
+sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.fabricClientVariant}/src/main/java")
+sourceSets.main.java.srcDir rootProject.file("versioned/${rootProject.fabricEntryVariant}/src/main/java")

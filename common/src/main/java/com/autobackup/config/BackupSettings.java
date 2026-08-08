@@ -26,8 +26,9 @@ public class BackupSettings {
     public volatile boolean autoBackupEnabled = true;
     public volatile int intervalMinutes = 30;
     public volatile int maxBackups = 10;
-    public volatile boolean showBackupToast = true;
     public volatile boolean backupOnWorldExit = true;
+    /** I backup creati a mano col bottone "+" sono esclusi dalla pulizia automatica. */
+    public volatile boolean keepManualBackups = true;
 
     /** Letta dal thread dei tick del server e scritta dal render thread (Impostazioni): i campi sono volatile apposta. */
     public static BackupSettings get() {
@@ -47,7 +48,10 @@ public class BackupSettings {
         try {
             Path file = file();
             if (Files.exists(file)) {
-                BackupSettings loaded = GSON.fromJson(Files.readString(file), BackupSettings.class);
+                BackupSettings loaded;
+                try (java.io.Reader reader = Files.newBufferedReader(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                    loaded = GSON.fromJson(reader, BackupSettings.class);
+                }
                 if (loaded != null) return loaded;
             }
         } catch (IOException | JsonSyntaxException e) {
@@ -61,8 +65,8 @@ public class BackupSettings {
         this.autoBackupEnabled = defaults.autoBackupEnabled;
         this.intervalMinutes = defaults.intervalMinutes;
         this.maxBackups = defaults.maxBackups;
-        this.showBackupToast = defaults.showBackupToast;
         this.backupOnWorldExit = defaults.backupOnWorldExit;
+        this.keepManualBackups = defaults.keepManualBackups;
         save();
     }
 
@@ -70,7 +74,9 @@ public class BackupSettings {
         try {
             Path file = file();
             Files.createDirectories(file.getParent());
-            Files.writeString(file, GSON.toJson(this));
+            try (java.io.Writer writer = Files.newBufferedWriter(file, java.nio.charset.StandardCharsets.UTF_8)) {
+                GSON.toJson(this, writer);
+            }
         } catch (IOException e) {
             // salvataggio impostazioni non riuscito: ignorato
         }
